@@ -172,7 +172,12 @@ namespace MWRender
 
             mLuminanceCalculator->dirty(mTextureScene->getTextureWidth(), mTextureScene->getTextureHeight());
 
-            if (Stereo::getStereo())
+            // With a resolution scale below 1 the chain runs at the scene size and one pass upscales the result
+            mUpscale = !Stereo::getStereo()
+                && (mTextureScene->getTextureWidth() != static_cast<int>(resolveViewport->width())
+                    || mTextureScene->getTextureHeight() != static_cast<int>(resolveViewport->height()));
+
+            if (Stereo::getStereo() || mUpscale)
                 mRenderViewport
                     = new osg::Viewport(0, 0, mTextureScene->getTextureWidth(), mTextureScene->getTextureHeight());
             else
@@ -307,7 +312,7 @@ namespace MWRender
 
                     lastApplied = pass.mRenderTarget->getHandle(state.getContextID());
                 }
-                else if (pass.mResolve && index == filtered.back())
+                else if (pass.mResolve && index == filtered.back() && !mUpscale)
                 {
                     bindDestinationFbo();
                     if (!destinationFbo && !Stereo::getMultiview())
@@ -315,7 +320,7 @@ namespace MWRender
                         resolveViewport->apply(state);
                     }
                 }
-                else if (lastPass)
+                else if (lastPass || (pass.mResolve && index == filtered.back()))
                 {
                     lastDraw = buffer[0];
                     lastShader = buffer[0];
@@ -355,6 +360,28 @@ namespace MWRender
             }
 
             state.popStateSet();
+        }
+
+        if (mUpscale)
+        {
+            bindDestinationFbo();
+
+            state.pushStateSet(mFallbackStateSet);
+            state.apply();
+
+            if (lastShader == 0)
+                state.applyTextureAttribute(0, mTextureScene);
+            else
+                state.applyTextureAttribute(0,
+                    mFbos[lastShader - GL_COLOR_ATTACHMENT0_EXT]
+                        ->getAttachment(osg::Camera::COLOR_BUFFER0)
+                        .getTexture());
+            resolveViewport->apply(state);
+
+            drawGeometry(renderInfo);
+
+            state.popStateSet();
+            state.apply();
         }
 
         if (Stereo::getMultiview())

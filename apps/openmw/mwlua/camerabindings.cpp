@@ -110,6 +110,10 @@ namespace MWLua
         api["setViewDistance"]
             = [renderingManager](const FiniteFloat d) { renderingManager->setViewDistance(d, true); };
 
+        api["getResolutionScale"] = [renderingManager]() { return renderingManager->getResolutionScale(); };
+        api["setResolutionScale"]
+            = [renderingManager](const FiniteFloat v) { renderingManager->setResolutionScale(v); };
+
         api["getViewTransform"]
             = [camera]() { return LuaUtil::TransformM{ Misc::Convert::toGlm(camera->getViewMatrix()) }; };
 

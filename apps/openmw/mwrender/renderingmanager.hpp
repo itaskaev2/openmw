@@ -291,6 +291,10 @@ namespace MWRender
 
         void setScreenRes(int width, int height);
 
+        float getResolutionScale() const;
+        /// Render the 3D scene at this fraction of the window size; applied on the next frame.
+        void setResolutionScale(float scale);
+
         void setNavMeshMode(Settings::NavMeshRenderMode value);
 
         void setProjectionOffset(const osg::Vec2f& offset)

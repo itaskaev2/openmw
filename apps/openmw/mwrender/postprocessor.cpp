@@ -3,6 +3,7 @@
 #include <SDL_opengl_glext.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <thread>
 
 #include <osg/Texture1D>
@@ -126,6 +127,8 @@ namespace MWRender
         , mVFS(vfs)
         , mUsePostProcessing(Settings::postProcessing().mEnabled)
         , mSamples(Settings::video().mAntialiasing)
+        , mResolutionScale(Settings::video().mResolutionScale)
+        , mRequestedResolutionScale(mResolutionScale)
         , mPingPongCull(new PingPongCull(this))
         , mDistortionCallback(new DistortionCallback)
     {
@@ -216,6 +219,9 @@ namespace MWRender
         else
             Log(Debug::Error) << "'glDisablei' unsupported, pass normals will not be available to shaders.";
 
+        if (Stereo::getStereo() && mResolutionScale != 1.f)
+            Log(Debug::Warning) << "Resolution scale " << mResolutionScale << " is ignored in stereo mode";
+
         mGLSLVersion = static_cast<int>(ext->glslLanguageVersion * 100);
         mUBO = ext->isUniformBufferObjectSupported && mGLSLVersion >= 330;
         mStateUpdater = new Fx::StateUpdater(mUBO);
@@ -259,6 +265,10 @@ namespace MWRender
         size_t frameId = frame() % 2;
 
         createObjectsForFrame(frameId);
+
+        if (isScaled())
+            Log(Debug::Info) << "Render resolution " << renderWidth() << "x" << renderHeight() << " (scale "
+                             << mResolutionScale << ", window " << mWidth << "x" << mHeight << ")";
 
         mRendering.updateProjectionMatrix();
         mRendering.setScreenRes(renderWidth(), renderHeight());
@@ -335,8 +345,12 @@ namespace MWRender
 
         size_t frame = cv->getTraversalNumber();
 
-        mStateUpdater->setResolution(osg::Vec2f(
-            static_cast<float>(cv->getViewport()->width()), static_cast<float>(cv->getViewport()->height())));
+        if (isScaled())
+            mStateUpdater->setResolution(
+                osg::Vec2f(static_cast<float>(renderWidth()), static_cast<float>(renderHeight())));
+        else
+            mStateUpdater->setResolution(osg::Vec2f(
+                static_cast<float>(cv->getViewport()->width()), static_cast<float>(cv->getViewport()->height())));
 
         // per-frame data
         if (frame != mLastFrameNumber)
@@ -415,6 +429,12 @@ namespace MWRender
         updateLiveReload();
 
         reloadIfRequired();
+
+        if (const float scale = mRequestedResolutionScale; scale != mResolutionScale)
+        {
+            mResolutionScale = scale;
+            resize();
+        }
 
         mCanvases[frameId]->setNodeMask(~0u);
         mCanvases[!frameId]->setNodeMask(0);
@@ -888,14 +908,25 @@ namespace MWRender
     {
         if (Stereo::getStereo())
             return Stereo::Manager::instance().eyeResolution().x();
-        return mWidth;
+        return std::max(1, static_cast<int>(std::lround(mWidth * mResolutionScale)));
     }
 
     int PostProcessor::renderHeight() const
     {
         if (Stereo::getStereo())
             return Stereo::Manager::instance().eyeResolution().y();
-        return mHeight;
+        return std::max(1, static_cast<int>(std::lround(mHeight * mResolutionScale)));
+    }
+
+    bool PostProcessor::isScaled() const
+    {
+        return !Stereo::getStereo() && (renderWidth() != mWidth || renderHeight() != mHeight);
+    }
+
+    void PostProcessor::setResolutionScale(float scale)
+    {
+        if (std::isfinite(scale))
+            mRequestedResolutionScale = std::clamp(scale, 0.25f, 1.f);
     }
 
     void PostProcessor::triggerShaderReload()
