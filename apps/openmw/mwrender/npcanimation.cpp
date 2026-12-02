@@ -349,6 +349,19 @@ namespace MWRender
             // color accumulation pass
             bin->drawImplementation(renderInfo, previous);
 
+            // Motion vectors mask out the first-person pixels with this depth: they move with the camera
+            if (const auto& firstPersonDepthFbo = postProcessor->getFbo(PostProcessor::FBO_FirstPersonDepth, frameId))
+            {
+                const osg::Texture* depth = postProcessor->getTexture(PostProcessor::Tex_FirstPersonDepth, frameId);
+                postProcessor->getFbo(PostProcessor::FBO_FirstPerson, frameId)
+                    ->apply(*state, osg::FrameBufferObject::READ_FRAMEBUFFER);
+                firstPersonDepthFbo->apply(*state, osg::FrameBufferObject::DRAW_FRAMEBUFFER);
+                state->get<osg::GLExtensions>()->glBlitFramebuffer(0, 0, depth->getTextureWidth(),
+                    depth->getTextureHeight(), 0, 0, depth->getTextureWidth(), depth->getTextureHeight(),
+                    GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+                postProcessor->setFirstPersonDepthFrame(state->getFrameStamp()->getFrameNumber());
+            }
+
             auto primaryFBO = postProcessor->getPrimaryFbo(frameId);
             primaryFBO->apply(*state);
 

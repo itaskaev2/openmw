@@ -27,6 +27,16 @@ namespace
     }
 )");
 
+    constexpr VFS::Path::NormalizedView motionVectorsPath("shaders/motion_vectors.omwfx");
+
+    TestingOpenMW::VFSTestFile motionVectors(R"(
+    fragment main {}
+    technique {
+        passes = main;
+        pass_motion_vectors = true;
+    }
+)");
+
     constexpr VFS::Path::NormalizedView rendertargetPropertiesPath("shaders/rendertarget_properties.omwfx");
 
     TestingOpenMW::VFSTestFile rendertargetProperties{ R"(
@@ -148,10 +158,12 @@ namespace
         std::unique_ptr<VFS::Manager> mVFS;
         Resource::ImageManager mImageManager;
         std::unique_ptr<Technique> mTechnique;
+        bool mSupportsMotionVectors = true;
 
         TechniqueTest()
             : mVFS(TestingOpenMW::createTestVFS({
                 { techniquePropertiesPath, &techniqueProperties },
+                { motionVectorsPath, &motionVectors },
                 { rendertargetPropertiesPath, &rendertargetProperties },
                 { uniformPropertiesPath, &uniformProperties },
                 { missingSamplerSourcePath, &missingSamplerSource },
@@ -168,8 +180,8 @@ namespace
 
         void compile(const std::string& name)
         {
-            mTechnique = std::make_unique<Technique>(
-                *mVFS.get(), mImageManager, Technique::makeFileName(name), name, 1, 1, true, true);
+            mTechnique = std::make_unique<Technique>(*mVFS.get(), mImageManager, Technique::makeFileName(name), name, 1,
+                1, true, true, mSupportsMotionVectors);
             mTechnique->compile();
         }
 
@@ -199,8 +211,26 @@ namespace
         EXPECT_EQ(mTechnique->getGLSLExtensions(), targetExtensions);
         EXPECT_EQ(mTechnique->getFlags(), Technique::Flag_Disable_SunGlare);
         EXPECT_EQ(mTechnique->getHDR(), true);
+        EXPECT_EQ(mTechnique->getMotionVectors(), false);
         EXPECT_EQ(mTechnique->getPasses().size(), 1);
         EXPECT_EQ(mTechnique->getPasses().front()->getName(), "main");
+    }
+
+    TEST_F(TechniqueTest, pass_motion_vectors)
+    {
+        compile("motion_vectors");
+
+        EXPECT_TRUE(mTechnique->isValid());
+        EXPECT_EQ(mTechnique->getMotionVectors(), true);
+    }
+
+    TEST_F(TechniqueTest, pass_motion_vectors_unsupported)
+    {
+        mSupportsMotionVectors = false;
+        compile("motion_vectors");
+
+        EXPECT_TRUE(mTechnique->isValid());
+        EXPECT_EQ(mTechnique->getMotionVectors(), false);
     }
 
     TEST_F(TechniqueTest, rendertarget_properties)

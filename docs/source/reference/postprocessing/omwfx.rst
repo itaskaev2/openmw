@@ -26,17 +26,19 @@ name clashes.
 Builtin Samplers
 ################
 
-+------------------+---------------------------+---------------------------------------------+
-| GLSL Type        | Name                      | Description                                 |
-+==================+===========================+=============================================+
-| sampler2D[Array] |``omw_SamplerLastShader``  | Color output of the last shader             |
-+------------------+---------------------------+---------------------------------------------+
-| sampler2D[Array] |``omw_SamplerLastPass``    | Color output of the last pass               |
-+------------------+---------------------------+---------------------------------------------+
-| sampler2D[Array] |``omw_SamplerDepth``       | Non-linear normalized depth                 |
-+------------------+---------------------------+---------------------------------------------+
-| sampler2D[Array] |``omw_SamplerNormals``     | Normalized world-space normals [0, 1]       |
-+------------------+---------------------------+---------------------------------------------+
++------------------+------------------------------+---------------------------------------------+
+| GLSL Type        | Name                         | Description                                 |
++==================+==============================+=============================================+
+| sampler2D[Array] |``omw_SamplerLastShader``     | Color output of the last shader             |
++------------------+------------------------------+---------------------------------------------+
+| sampler2D[Array] |``omw_SamplerLastPass``       | Color output of the last pass               |
++------------------+------------------------------+---------------------------------------------+
+| sampler2D[Array] |``omw_SamplerDepth``          | Non-linear normalized depth                 |
++------------------+------------------------------+---------------------------------------------+
+| sampler2D[Array] |``omw_SamplerNormals``        | Normalized world-space normals [0, 1]       |
++------------------+------------------------------+---------------------------------------------+
+| sampler2D        |``omw_SamplerMotionVectors``  | Camera motion vectors, see `Motion Vectors`_|
++------------------+------------------------------+---------------------------------------------+
 
 These are included in a common header in every pass, they do not need to be re-defined.
 It is recommended to use the accessor functions to retrieve the sampler value.
@@ -58,6 +60,8 @@ Builtin Uniforms
 | mat4        | ``omw.viewMatrix``           | The camera's view matrix                         |
 +-------------+------------------------------+--------------------------------------------------+
 | mat4        | ``omw.prevViewMatrix``       | The camera's previous frame view matrix          |
++-------------+------------------------------+--------------------------------------------------+
+| mat4        | ``omw.prevProjectionMatrix`` | The camera's previous frame projection matrix    |
 +-------------+------------------------------+--------------------------------------------------+
 | mat4        | ``omw.invViewMatrix``        | The inverse of the camera's view matrix          |
 +-------------+------------------------------+--------------------------------------------------+
@@ -125,6 +129,11 @@ Builtin Uniforms
 |             |                              |                                                  |
 |             |                              | False for interiors that behave like exteriors   |
 +-------------+------------------------------+--------------------------------------------------+
+| bool        | ``omw.isHistoryReset``       | True on a frame after a camera cut: a teleport,  |
+|             |                              | a cell change, a loaded game, a first or third   |
+|             |                              | person switch, a resize or a jump of more than   |
+|             |                              | 1000 units. Drop data kept from earlier frames.  |
++-------------+------------------------------+--------------------------------------------------+
 
 
 Builtin Macros
@@ -163,6 +172,12 @@ Builtin Macros
 |                       |                 |                                                                      |
 |                       |                 | ``1``  Normals are available.                                        |
 +-----------------------+-----------------+----------------------------------------------------------------------+
+|``OMW_MOTION_VECTORS`` | ``0`` or ``1``  | Whether camera motion vectors are available as a sampler.            |
+|                       |                 |                                                                      |
+|                       |                 | ``0``  Motion vectors are not available                              |
+|                       |                 |                                                                      |
+|                       |                 | ``1``  Motion vectors are available.                                 |
++-----------------------+-----------------+----------------------------------------------------------------------+
 | ``OMW_MULTIVIEW``     | ``0`` or ``1``  | Whether multiview rendering is in use.                               |
 |                       |                 |                                                                      |
 |                       |                 | ``0``  Multiview not in use                                          |
@@ -200,6 +215,10 @@ The following functions can be accessed in any fragment or vertex shader.
 | ``vec3 omw_GetNormals(vec2 uv)``                 | Returns normalized view-space normals [-1, 1]                                 |
 +--------------------------------------------------+-------------------------------------------------------------------------------+
 | ``vec3 omw_GetNormalsWorldSpace(vec2 uv)``       | Returns normalized world-space normals [-1, 1]                                |
++--------------------------------------------------+-------------------------------------------------------------------------------+
+| ``vec2 omw_GetMotionVectors(vec2 uv)``           | Returns the camera motion vector in UV units, see `Motion Vectors`_.          |
+|                                                  |                                                                               |
+|                                                  | Returns ``vec2(0.0)`` when ``OMW_MOTION_VECTORS`` is ``0``.                   |
 +--------------------------------------------------+-------------------------------------------------------------------------------+
 | ``vec3 omw_GetWorldPosFromUV(vec2 uv)``          | Returns world position for given uv coordinate.                               |
 +--------------------------------------------------+-------------------------------------------------------------------------------+
@@ -326,33 +345,38 @@ Below is an example of passing a value through a custom vertex shader to the fra
 Exactly one ``technique`` block is required for every shader file. In this we define important traits like author, description, requirements, and flags.
 
 
-+------------------+--------------------+---------------------------------------------------+
-| Property         | Type               | Description                                       |
-+==================+====================+===================================================+
-| passes           | literal list       | ``,`` separated list of pass names                |
-+------------------+--------------------+---------------------------------------------------+
-| version          | string             | Shader version that shows in HUD                  |
-+------------------+--------------------+---------------------------------------------------+
-| description      | string             | Shader description that shows in HUD              |
-+------------------+--------------------+---------------------------------------------------+
-| author           | string             | Shader authors that shows in HUD                  |
-+------------------+--------------------+---------------------------------------------------+
-| glsl_version     | integer            | GLSL version                                      |
-+------------------+--------------------+---------------------------------------------------+
-| glsl_profile     | string             | GLSL profile, like ``compatibility``              |
-+------------------+--------------------+---------------------------------------------------+
-| glsl_extensions  | literal list       | ``,`` separated list of required GLSL extensions  |
-+------------------+--------------------+---------------------------------------------------+
-| hdr              | boolean            | Whether HDR eye adaptation is required.           |
-+------------------+--------------------+---------------------------------------------------+
-| pass_normals     | boolean            | Pass normals from the forward passes.             |
-|                  |                    |                                                   |
-|                  |                    | If unsupported, `OMW_NORMALS` will be set to `0`  |
-+------------------+--------------------+---------------------------------------------------+
-| flags            | `SHADER_FLAG`_     | ``,`` separated list of shader flags              |
-+------------------+--------------------+---------------------------------------------------+
-| dynamic          | boolean            | Whether shader is exposed to Lua                  |
-+------------------+--------------------+---------------------------------------------------+
++---------------------+--------------------+---------------------------------------------------+
+| Property            | Type               | Description                                       |
++=====================+====================+===================================================+
+| passes              | literal list       | ``,`` separated list of pass names                |
++---------------------+--------------------+---------------------------------------------------+
+| version             | string             | Shader version that shows in HUD                  |
++---------------------+--------------------+---------------------------------------------------+
+| description         | string             | Shader description that shows in HUD              |
++---------------------+--------------------+---------------------------------------------------+
+| author              | string             | Shader authors that shows in HUD                  |
++---------------------+--------------------+---------------------------------------------------+
+| glsl_version        | integer            | GLSL version                                      |
++---------------------+--------------------+---------------------------------------------------+
+| glsl_profile        | string             | GLSL profile, like ``compatibility``              |
++---------------------+--------------------+---------------------------------------------------+
+| glsl_extensions     | literal list       | ``,`` separated list of required GLSL extensions  |
++---------------------+--------------------+---------------------------------------------------+
+| hdr                 | boolean            | Whether HDR eye adaptation is required.           |
++---------------------+--------------------+---------------------------------------------------+
+| pass_normals        | boolean            | Pass normals from the forward passes.             |
+|                     |                    |                                                   |
+|                     |                    | If unsupported, `OMW_NORMALS` will be set to `0`  |
++---------------------+--------------------+---------------------------------------------------+
+| pass_motion_vectors | boolean            | Pass camera motion vectors, see `Motion Vectors`_.|
+|                     |                    |                                                   |
+|                     |                    | If unsupported, `OMW_MOTION_VECTORS` will be set  |
+|                     |                    | to `0`                                            |
++---------------------+--------------------+---------------------------------------------------+
+| flags               | `SHADER_FLAG`_     | ``,`` separated list of shader flags              |
++---------------------+--------------------+---------------------------------------------------+
+| dynamic             | boolean            | Whether shader is exposed to Lua                  |
++---------------------+--------------------+---------------------------------------------------+
 
 When ``dynamic`` is set to ``true``, the shaders order cannot be manually moved, enabled, or disabled. The shaders state
 can only be controlled via a Lua script.
@@ -694,6 +718,45 @@ Below is an example which calculates a naive average scene luminance and transit
         glsl_version = 330;
     }
 
+
+Motion Vectors
+##############
+
+A technique with ``pass_motion_vectors = true;`` can read the camera motion of every pixel with
+``omw_GetMotionVectors(uv)``. The value is the offset from the pixel's position in this frame to its position in
+the previous frame, in UV units, so ``uv + omw_GetMotionVectors(uv)`` is where to sample a texture kept from the
+previous frame. The orientation is the one of ``omw_TexCoord`` (y points up). Multiply by ``omw.resolution`` to get
+pixels.
+
+The buffer has the render resolution, a ``RG16F`` format and is created only while a technique or the engine asks
+for it.
+
+Only the camera motion is covered: every pixel is reprojected at its opaque depth with the previous frame's view and
+projection. Things that move on their own (actors, animations, particles) get the motion of the camera only.
+First-person hands and weapons move with the camera and get ``vec2(0.0)``. The water surface and other transparent
+geometry are not in the opaque depth, so their pixels carry the motion of the opaque surface behind them. The sky is
+reprojected at the far plane.
+
+On a frame after a camera cut, ``omw.isHistoryReset`` is true and the buffer is zero.
+
+Motion vectors are not available with multiview or stereo rendering; ``OMW_MOTION_VECTORS`` is then ``0``.
+
+.. code-block:: none
+
+    fragment main {
+        omw_In vec2 omw_TexCoord;
+
+        void main()
+        {
+            vec2 motion = omw_GetMotionVectors(omw_TexCoord);
+            omw_FragColor = vec4(abs(motion * omw.resolution) / 16.0, 0.0, 1.0);
+        }
+    }
+
+    technique {
+        passes = main;
+        pass_motion_vectors = true;
+    }
 
 Simple Example
 ##############

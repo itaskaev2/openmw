@@ -55,12 +55,13 @@ namespace MWRender
     class PingPongCanvas;
     class TransparentDepthBinCallback;
     class DistortionCallback;
+    class MotionVectorPass;
 
     class PostProcessor : public osg::Group
     {
     public:
-        using FBOArray = std::array<osg::ref_ptr<osg::FrameBufferObject>, 6>;
-        using TextureArray = std::array<osg::ref_ptr<osg::Texture>, 7>;
+        using FBOArray = std::array<osg::ref_ptr<osg::FrameBufferObject>, 8>;
+        using TextureArray = std::array<osg::ref_ptr<osg::Texture>, 9>;
         using TechniqueList = std::vector<std::shared_ptr<Fx::Technique>>;
 
         enum TextureIndex
@@ -72,6 +73,9 @@ namespace MWRender
             Tex_Normal,
             Tex_Distortion,
             Tex_OpaqueColor,
+            // Only created while motion vectors are requested
+            Tex_MotionVectors,
+            Tex_FirstPersonDepth,
         };
 
         enum FBOIndex
@@ -82,6 +86,9 @@ namespace MWRender
             FBO_OpaqueDepth,
             FBO_Intercept,
             FBO_Distortion,
+            // Only created while motion vectors are requested
+            FBO_MotionVectors,
+            FBO_FirstPersonDepth,
         };
 
         enum TextureUnits
@@ -92,6 +99,7 @@ namespace MWRender
             Unit_EyeAdaptation,
             Unit_Normals,
             Unit_Distortion,
+            Unit_MotionVectors,
             Unit_NextFree
         };
 
@@ -214,6 +222,35 @@ namespace MWRender
 
         void triggerShaderReload();
 
+        // Camera motion vectors (RG16F at render size, prevUV = uv + value) for internal users such as an upscaler.
+        // Techniques ask for them with pass_motion_vectors. Applied on the next update traversal.
+        void setMotionVectorsRequested(bool requested);
+
+        bool getMotionVectors() const { return mMotionVectors; }
+
+        osg::ref_ptr<osg::Texture> getMotionVectorTexture(unsigned int frameId)
+        {
+            return getTexture(Tex_MotionVectors, frameId);
+        }
+
+        // A camera cut (teleport, cell change, view switch, resize) drops the motion history on the next frame.
+        // The reason must be a string literal; the first one of a frame is kept.
+        void notifyCameraCut(const char* reason)
+        {
+            const char* none = nullptr;
+            mCameraCut.compare_exchange_strong(none, reason);
+        }
+
+        const char* consumeCameraCut() { return mCameraCut.exchange(nullptr); }
+
+        // Called by the scene cull with the reprojection from this frame's clip space to the previous frame's
+        void setCameraHistory(unsigned int frameId, const osg::Matrixf& reprojection, bool historyReset);
+
+        bool isHistoryReset(unsigned int frameId) const { return mHistoryReset[frameId]; }
+
+        // Called from the draw traversal when the first-person depth was copied for this frame
+        void setFirstPersonDepthFrame(unsigned int frameNumber);
+
         bool mEnableLiveReload = false;
 
         void loadChain();
@@ -271,6 +308,13 @@ namespace MWRender
         bool mExteriorFlag = false;
         bool mNormalsSupported = false;
         bool mPrevPassLights = false;
+        bool mMotionVectors = false;
+        bool mTechniqueMotionVectors = false;
+        bool mMotionVectorsSupported = false;
+        std::atomic<bool> mMotionVectorsRequested = false;
+        std::atomic<const char*> mCameraCut = nullptr;
+        std::array<osg::Matrixf, 2> mReprojection;
+        std::array<bool, 2> mHistoryReset = { true, true };
 
         int mGLSLVersion;
         int mWidth;
@@ -285,6 +329,7 @@ namespace MWRender
         osg::ref_ptr<TransparentDepthBinCallback> mTransparentDepthPostPass;
         osg::ref_ptr<OpaqueColorBinCallback> mOpaqueColorResolve;
         osg::ref_ptr<DistortionCallback> mDistortionCallback;
+        std::unique_ptr<MotionVectorPass> mMotionVectorPass;
 
         Fx::DispatchArray mTemplateData;
     };

@@ -778,6 +778,14 @@ namespace MWRender
         }
         mCamera->update(dt, paused);
 
+        // The camera jumps between the head and behind the player
+        const bool firstPerson = mCamera->getMode() == Camera::Mode::FirstPerson;
+        if (firstPerson != mFirstPersonView)
+        {
+            mFirstPersonView = firstPerson;
+            mPostProcessor->notifyCameraCut("view switch");
+        }
+
         float fogStart = mFog->getFogStart(false);
         float fogEnd = mFog->getFogEnd(false);
         osg::Vec4f fogColor = mFog->getFogColor(false);

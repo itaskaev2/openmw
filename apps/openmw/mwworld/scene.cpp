@@ -995,6 +995,8 @@ namespace MWWorld
         MWBase::Environment::get().getWindowManager()->changeCell(mCurrentCell);
 
         MWBase::Environment::get().getWorld()->getPostProcessor()->setExteriorFlag(cell.getCell()->isQuasiExterior());
+        // After the loading screen, so that its frames cannot take the cut
+        MWBase::Environment::get().getWorld()->getPostProcessor()->notifyCameraCut("cell change");
     }
 
     void Scene::changeToExteriorCell(
@@ -1016,6 +1018,7 @@ namespace MWWorld
             MWBase::Environment::get().getWindowManager()->fadeScreenIn(0.5);
 
         MWBase::Environment::get().getWorld()->getPostProcessor()->setExteriorFlag(true);
+        MWBase::Environment::get().getWorld()->getPostProcessor()->notifyCameraCut("cell change");
     }
 
     CellStore* Scene::getCurrentCell()

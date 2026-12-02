@@ -6,6 +6,7 @@
 #include <osg/Texture>
 #include <osgUtil/CullVisitor>
 
+#include <components/debug/debuglog.hpp>
 #include <components/stereo/multiview.hpp>
 #include <components/stereo/stereomanager.hpp>
 
@@ -27,6 +28,53 @@ namespace MWRender
         // Instantiate osg::ref_ptr<> destructor
     }
 
+    void PingPongCull::updateCameraHistory(osgUtil::CullVisitor* cv, unsigned int frameId)
+    {
+        // A camera that moves further than this in one frame is treated as a cut
+        constexpr double maxEyeDistance = 1000.0;
+
+        const osg::Matrixd view = cv->getCurrentCamera()->getViewMatrix();
+        // The one projection the scene is drawn with; a jittered projection has to be replaced here by the
+        // unjittered one.
+        const osg::Matrixd projection(mPostProcessor->getStateUpdater()->getProjectionMatrix());
+
+        const char* cut = mPostProcessor->consumeCameraCut();
+        if (!cut && !mHasHistory)
+            cut = "first frame";
+
+        const double eyeDistance
+            = (osg::Matrixd::inverse(view).getTrans() - osg::Matrixd::inverse(mHistoryViewMatrix).getTrans()).length();
+        const bool jumped = !cut && eyeDistance > maxEyeDistance;
+        if (jumped)
+            cut = "camera jump";
+
+        if (cut)
+        {
+            mHistoryViewMatrix = view;
+            mHistoryProjectionMatrix = projection;
+
+            if (mPostProcessor->getMotionVectors())
+            {
+                if (jumped)
+                    Log(Debug::Debug) << "Motion vector history reset: camera jump (" << eyeDistance << " units)";
+                else
+                    Log(Debug::Debug) << "Motion vector history reset: " << cut;
+            }
+        }
+
+        // Current clip space to world to the previous frame's clip space
+        const osg::Matrixd reprojection
+            = osg::Matrixd::inverse(view * projection) * mHistoryViewMatrix * mHistoryProjectionMatrix;
+
+        mPostProcessor->getStateUpdater()->setPrevProjectionMatrix(osg::Matrixf(mHistoryProjectionMatrix));
+        mPostProcessor->getStateUpdater()->setIsHistoryReset(cut != nullptr);
+        mPostProcessor->setCameraHistory(frameId, osg::Matrixf(reprojection), cut != nullptr);
+
+        mHistoryViewMatrix = view;
+        mHistoryProjectionMatrix = projection;
+        mHasHistory = true;
+    }
+
     void PingPongCull::operator()(osg::Node* node, osgUtil::CullVisitor* cv)
     {
         osgUtil::RenderStage* renderStage = cv->getCurrentRenderStage();
@@ -40,6 +88,12 @@ namespace MWRender
             int index = view == Stereo::Eye::Right ? 1 : 0;
             auto projectionMatrix = sm.computeEyeProjection(index, true);
             mPostProcessor->getStateUpdater()->setProjectionMatrix(projectionMatrix);
+        }
+
+        if (!Stereo::getStereo() && (!mHasHistory || frame != mHistoryFrame))
+        {
+            mHistoryFrame = frame;
+            updateCameraHistory(cv, frameId);
         }
 
         mPostProcessor->getStateUpdater()->setViewMatrix(cv->getCurrentCamera()->getViewMatrix());

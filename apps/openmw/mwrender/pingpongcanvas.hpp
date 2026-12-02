@@ -21,6 +21,8 @@ namespace Shader
 
 namespace MWRender
 {
+    class MotionVectorPass;
+
     class PingPongCanvas : public osg::Geometry
     {
     public:
@@ -54,6 +56,11 @@ namespace MWRender
 
         void setTextureDistortion(osg::ref_ptr<osg::Texture> tex) { mTextureDistortion = tex; }
 
+        void setTextureMotionVectors(osg::ref_ptr<osg::Texture> tex) { mTextureMotionVectors = tex; }
+
+        // Drawn first, also when the technique chain is empty or disabled
+        void setMotionVectorPass(const MotionVectorPass* pass) { mMotionVectorPass = pass; }
+
         void setCalculateAvgLum(bool enabled) { mAvgLum = enabled; }
 
         void setPostProcessing(bool enabled) { mPostprocessing = enabled; }
@@ -76,6 +83,8 @@ namespace MWRender
         osg::ref_ptr<osg::Texture> mTextureDepth;
         osg::ref_ptr<osg::Texture> mTextureNormals;
         osg::ref_ptr<osg::Texture> mTextureDistortion;
+        osg::ref_ptr<osg::Texture> mTextureMotionVectors;
+        const MotionVectorPass* mMotionVectorPass = nullptr;
 
         mutable bool mDirty = false;
         mutable bool mUpscale = false;

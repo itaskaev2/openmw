@@ -33,6 +33,7 @@
 #include "../mwgui/postprocessorhud.hpp"
 
 #include "distortion.hpp"
+#include "motionvectorpass.hpp"
 #include "opaqueblit.hpp"
 #include "pingpongcull.hpp"
 #include "renderbin.hpp"
@@ -219,6 +220,8 @@ namespace MWRender
         else
             Log(Debug::Error) << "'glDisablei' unsupported, pass normals will not be available to shaders.";
 
+        mMotionVectorsSupported = !Stereo::getStereo();
+
         if (Stereo::getStereo() && mResolutionScale != 1.f)
             Log(Debug::Warning) << "Resolution scale " << mResolutionScale << " is ignored in stereo mode";
 
@@ -269,6 +272,11 @@ namespace MWRender
         if (isScaled())
             Log(Debug::Info) << "Render resolution " << renderWidth() << "x" << renderHeight() << " (scale "
                              << mResolutionScale << ", window " << mWidth << "x" << mHeight << ")";
+
+        if (mMotionVectors)
+            Log(Debug::Info) << "Motion vectors at " << renderWidth() << "x" << renderHeight();
+
+        notifyCameraCut("resize");
 
         mRendering.updateProjectionMatrix();
         mRendering.setScreenRes(renderWidth(), renderHeight());
@@ -332,6 +340,13 @@ namespace MWRender
         mCanvases[frameId]->setTextureScene(getTexture(Tex_Scene, frameId));
         mCanvases[frameId]->setTextureDepth(getTexture(Tex_OpaqueDepth, frameId));
         mCanvases[frameId]->setTextureDistortion(getTexture(Tex_Distortion, frameId));
+
+        const auto& motionVectorFbo = mMotionVectors ? getFbo(FBO_MotionVectors, frameId) : nullptr;
+        if (motionVectorFbo)
+            mMotionVectorPass->setFrameData(frameId, motionVectorFbo, getTexture(Tex_OpaqueDepth, frameId),
+                getTexture(Tex_FirstPersonDepth, frameId), mReprojection[frameId], mHistoryReset[frameId]);
+        mCanvases[frameId]->setMotionVectorPass(motionVectorFbo ? mMotionVectorPass.get() : nullptr);
+        mCanvases[frameId]->setTextureMotionVectors(motionVectorFbo ? getTexture(Tex_MotionVectors, frameId) : nullptr);
 
         mTransparentDepthPostPass->mFbo[frameId] = mFbos[frameId][FBO_Primary];
         mTransparentDepthPostPass->mMsaaFbo[frameId] = mFbos[frameId][FBO_Multisample];
@@ -474,6 +489,29 @@ namespace MWRender
             mDirty = true;
             mDirtyFrameId = !frameId;
         }
+
+        const bool motionVectors
+            = mMotionVectorsSupported && (mMotionVectorsRequested || (mUsePostProcessing && mTechniqueMotionVectors));
+        if (motionVectors != mMotionVectors)
+        {
+            mMotionVectors = motionVectors;
+
+            if (mMotionVectors)
+            {
+                if (!mMotionVectorPass)
+                    mMotionVectorPass = std::make_unique<MotionVectorPass>(
+                        mRendering.getResourceSystem()->getSceneManager()->getShaderManager());
+                Log(Debug::Info) << "Motion vectors on at " << renderWidth() << "x" << renderHeight();
+                notifyCameraCut("motion vectors on");
+            }
+            else
+                Log(Debug::Info) << "Motion vectors off";
+
+            createObjectsForFrame(frameId);
+
+            mDirty = true;
+            mDirtyFrameId = !frameId;
+        }
     }
 
     void PostProcessor::createObjectsForFrame(size_t frameId)
@@ -483,8 +521,9 @@ namespace MWRender
         int width = renderWidth();
         int height = renderHeight();
 
-        for (osg::ref_ptr<osg::Texture>& texture : textures)
+        for (size_t i = 0; i < Tex_MotionVectors; ++i)
         {
+            osg::ref_ptr<osg::Texture>& texture = textures[i];
             if (!texture)
             {
                 if (Stereo::getMultiview())
@@ -593,6 +632,45 @@ namespace MWRender
         fbos[FBO_Distortion]->setAttachment(osg::FrameBufferObject::BufferComponent::COLOR_BUFFER0,
             Stereo::createMultiviewCompatibleAttachment(textures[Tex_Distortion]));
 
+        if (mMotionVectors)
+        {
+            osg::ref_ptr<osg::Texture2D> motionVectors = new osg::Texture2D;
+            motionVectors->setTextureSize(width, height);
+            motionVectors->setSourceFormat(GL_RG);
+            motionVectors->setSourceType(GL_HALF_FLOAT);
+            motionVectors->setInternalFormat(GL_RG16F);
+            motionVectors->setFilter(osg::Texture2D::MIN_FILTER, osg::Texture::NEAREST);
+            motionVectors->setFilter(osg::Texture2D::MAG_FILTER, osg::Texture::NEAREST);
+            motionVectors->setWrap(osg::Texture::WRAP_S, osg::Texture::CLAMP_TO_EDGE);
+            motionVectors->setWrap(osg::Texture::WRAP_T, osg::Texture::CLAMP_TO_EDGE);
+            motionVectors->setResizeNonPowerOfTwoHint(false);
+            textures[Tex_MotionVectors] = motionVectors;
+
+            // The first-person depth renderbuffer may be multisampled, so it is resolved into a texture that the
+            // motion vector pass samples as a mask: those pixels move with the camera.
+            osg::ref_ptr<osg::Texture2D> firstPersonDepth = new osg::Texture2D;
+            firstPersonDepth->setTextureSize(width, height);
+            setupDepth(firstPersonDepth);
+            firstPersonDepth->setResizeNonPowerOfTwoHint(false);
+            textures[Tex_FirstPersonDepth] = firstPersonDepth;
+
+            fbos[FBO_MotionVectors] = new osg::FrameBufferObject;
+            fbos[FBO_MotionVectors]->setAttachment(
+                osg::FrameBufferObject::BufferComponent::COLOR_BUFFER0, osg::FrameBufferAttachment(motionVectors));
+
+            fbos[FBO_FirstPersonDepth] = new osg::FrameBufferObject;
+            fbos[FBO_FirstPersonDepth]->setAttachment(
+                osg::FrameBufferObject::BufferComponent::PACKED_DEPTH_STENCIL_BUFFER,
+                osg::FrameBufferAttachment(firstPersonDepth));
+        }
+        else
+        {
+            textures[Tex_MotionVectors] = nullptr;
+            textures[Tex_FirstPersonDepth] = nullptr;
+            fbos[FBO_MotionVectors] = nullptr;
+            fbos[FBO_FirstPersonDepth] = nullptr;
+        }
+
         mCanvases[frameId]->dirty();
     }
 
@@ -609,6 +687,7 @@ namespace MWRender
         mHDR = false;
         mNormals = false;
         mPassLights = false;
+        mTechniqueMotionVectors = false;
 
         std::vector<Fx::Types::RenderTarget> attachmentsToDirty;
 
@@ -637,6 +716,9 @@ namespace MWRender
             if (technique->getLights())
                 mPassLights = true;
 
+            if (technique->getMotionVectors())
+                mTechniqueMotionVectors = true;
+
             if (node.mFlags & Fx::Technique::Flag_Disable_SunGlare)
                 sunglare = false;
 
@@ -648,6 +730,9 @@ namespace MWRender
 
             if (mNormals)
                 node.mRootStateSet->addUniform(new osg::Uniform("omw_SamplerNormals", Unit_Normals));
+
+            if (technique->getMotionVectors())
+                node.mRootStateSet->addUniform(new osg::Uniform("omw_SamplerMotionVectors", Unit_MotionVectors));
 
             if (technique->getHDR())
                 node.mRootStateSet->addUniform(new osg::Uniform("omw_EyeAdaptation", Unit_EyeAdaptation));
@@ -827,7 +912,7 @@ namespace MWRender
             name = path.stem();
 
         auto technique = std::make_shared<Fx::Technique>(*mVFS, *mRendering.getResourceSystem()->getImageManager(),
-            path, std::move(name), renderWidth(), renderHeight(), mUBO, mNormalsSupported);
+            path, std::move(name), renderWidth(), renderHeight(), mUBO, mNormalsSupported, mMotionVectorsSupported);
 
         technique->compile();
 
@@ -932,5 +1017,25 @@ namespace MWRender
     void PostProcessor::triggerShaderReload()
     {
         mTriggerShaderReload = true;
+    }
+
+    void PostProcessor::setMotionVectorsRequested(bool requested)
+    {
+        if (requested && !mMotionVectorsSupported && !mMotionVectorsRequested)
+            Log(Debug::Warning) << "Motion vectors are unsupported in stereo mode";
+
+        mMotionVectorsRequested = requested;
+    }
+
+    void PostProcessor::setCameraHistory(unsigned int frameId, const osg::Matrixf& reprojection, bool historyReset)
+    {
+        mReprojection[frameId] = reprojection;
+        mHistoryReset[frameId] = historyReset;
+    }
+
+    void PostProcessor::setFirstPersonDepthFrame(unsigned int frameNumber)
+    {
+        if (mMotionVectorPass)
+            mMotionVectorPass->setFirstPersonDepthFrame(frameNumber);
     }
 }

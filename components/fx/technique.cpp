@@ -49,7 +49,8 @@ namespace Fx
     }
 
     Technique::Technique(const VFS::Manager& vfs, Resource::ImageManager& imageManager,
-        VFS::Path::NormalizedView fileName, std::string name, int width, int height, bool ubo, bool supportsNormals)
+        VFS::Path::NormalizedView fileName, std::string name, int width, int height, bool ubo, bool supportsNormals,
+        bool supportsMotionVectors)
         : mName(std::move(name))
         , mFilePath(fileName)
         , mLastModificationTime(std::filesystem::file_time_type::clock::now())
@@ -59,6 +60,7 @@ namespace Fx
         , mImageManager(imageManager)
         , mUBO(ubo)
         , mSupportsNormals(supportsNormals)
+        , mSupportsMotionVectors(supportsMotionVectors)
     {
         clear();
     }
@@ -71,6 +73,7 @@ namespace Fx
         mHDR = false;
         mNormals = false;
         mLights = false;
+        mMotionVectors = false;
         mEnabled = true;
         mPassMap.clear();
         mPasses.clear();
@@ -250,6 +253,13 @@ namespace Fx
                 mNormals = parseBool() && mSupportsNormals;
             else if (key == "pass_lights")
                 mLights = parseBool();
+            else if (key == "pass_motion_vectors")
+            {
+                mMotionVectors = parseBool();
+                if (mMotionVectors && !mSupportsMotionVectors)
+                    Log(Debug::Warning) << "Technique " << mName
+                                        << ": motion vectors are not available, OMW_MOTION_VECTORS is 0";
+            }
             else if (key == "glsl_profile")
             {
                 expect<Lexer::String>();
