@@ -9,7 +9,8 @@ uniform bool historyReset;
 uniform bool firstPersonValid;
 
 // Camera motion only: every pixel is reprojected at its opaque depth into the previous frame.
-// The result is the offset to the previous position in UV units, prevUV = uv + motion.
+// The result is the offset to the previous position in UV units, prevUV = uv + motion,
+// in GL texture orientation (y up).
 void main()
 {
     if (historyReset)

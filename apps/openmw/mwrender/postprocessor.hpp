@@ -222,7 +222,8 @@ namespace MWRender
 
         void triggerShaderReload();
 
-        // Camera motion vectors (RG16F at render size, prevUV = uv + value) for internal users such as an upscaler.
+        // Camera motion vectors (RG16F at render size, prevUV = uv + value, UV units) for internal users such as an
+        // upscaler. GL texture orientation, y up: row 0 is the bottom row, as in the colour and depth textures.
         // Techniques ask for them with pass_motion_vectors. Applied on the next update traversal.
         void setMotionVectorsRequested(bool requested);
 

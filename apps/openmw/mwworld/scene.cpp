@@ -950,6 +950,7 @@ namespace MWWorld
             if (adjustPlayerPos)
                 mWorld.getPlayerPtr().getClass().adjustPosition(mWorld.getPlayerPtr(), true);
             MWBase::Environment::get().getWindowManager()->fadeScreenIn(0.5);
+            MWBase::Environment::get().getWorld()->getPostProcessor()->notifyCameraCut("teleport");
             return;
         }
 
