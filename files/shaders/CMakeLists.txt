@@ -82,6 +82,7 @@ set(SHADER_FILES
     compatibility/bs/nolighting.frag
     compatibility/luminance/resolve.frag
     compatibility/luminance/luminance.frag
+    compatibility/motion_vectors.frag
     core/ripples_blobber.comp
     core/ripples_simulate.comp
     core/gui.frag

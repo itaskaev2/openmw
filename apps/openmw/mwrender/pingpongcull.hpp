@@ -25,7 +25,14 @@ namespace MWRender
         void operator()(osg::Node* node, osgUtil::CullVisitor* nv);
 
     private:
+        void updateCameraHistory(osgUtil::CullVisitor* cv, unsigned int frameId);
+
         std::array<osg::Matrixf, 2> mLastViewMatrix;
+        // Double precision so that the world translations (about 1e5 units) cancel in the reprojection
+        osg::Matrixd mHistoryViewMatrix;
+        osg::Matrixd mHistoryProjectionMatrix;
+        unsigned int mHistoryFrame = 0;
+        bool mHasHistory = false;
         osg::ref_ptr<osg::StateSet> mViewportStateset;
         osg::ref_ptr<osg::Viewport> mViewport;
         PostProcessor* mPostProcessor;

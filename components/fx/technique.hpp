@@ -134,7 +134,7 @@ namespace Fx
         static VFS::Path::Normalized makeFileName(std::string_view name);
 
         Technique(const VFS::Manager& vfs, Resource::ImageManager& imageManager, VFS::Path::NormalizedView fileName,
-            std::string name, int width, int height, bool ubo, bool supportsNormals);
+            std::string name, int width, int height, bool ubo, bool supportsNormals, bool supportsMotionVectors);
 
         bool compile();
 
@@ -151,6 +151,8 @@ namespace Fx
         bool getNormals() const { return mNormals && mSupportsNormals; }
 
         bool getLights() const { return mLights; }
+
+        bool getMotionVectors() const { return mMotionVectors && mSupportsMotionVectors; }
 
         const PassList& getPasses() { return mPasses; }
 
@@ -290,6 +292,7 @@ namespace Fx
         bool mHDR;
         bool mNormals;
         bool mLights;
+        bool mMotionVectors;
         int mWidth;
         int mHeight;
 
@@ -309,6 +312,7 @@ namespace Fx
         Resource::ImageManager& mImageManager;
         bool mUBO;
         bool mSupportsNormals;
+        bool mSupportsMotionVectors;
 
         std::string mBuffer;
 

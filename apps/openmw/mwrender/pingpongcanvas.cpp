@@ -8,6 +8,7 @@
 
 #include <osg/Texture2DArray>
 
+#include "motionvectorpass.hpp"
 #include "postprocessor.hpp"
 
 namespace MWRender
@@ -116,6 +117,12 @@ namespace MWRender
         }
 
         auto* resolveViewport = state.getCurrentViewport();
+
+        if (mMotionVectorPass)
+        {
+            mMotionVectorPass->draw(*this, renderInfo, state, ext, frameId);
+            resolveViewport->apply(state);
+        }
 
         if (filtered.empty() || !mPostprocessing)
         {
@@ -277,6 +284,10 @@ namespace MWRender
             if (mTextureDistortion)
                 node.mRootStateSet->setTextureAttribute(
                     PostProcessor::TextureUnits::Unit_Distortion, mTextureDistortion);
+
+            if (mTextureMotionVectors)
+                node.mRootStateSet->setTextureAttribute(
+                    PostProcessor::TextureUnits::Unit_MotionVectors, mTextureMotionVectors);
 
             state.pushStateSet(node.mRootStateSet);
             state.apply();

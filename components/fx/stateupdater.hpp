@@ -28,6 +28,10 @@ namespace Fx
 
         void setPrevViewMatrix(const osg::Matrixf& matrix) { mData.get<PrevViewMatrix>() = matrix; }
 
+        void setPrevProjectionMatrix(const osg::Matrixf& matrix) { mData.get<PrevProjectionMatrix>() = matrix; }
+
+        const osg::Matrixf& getProjectionMatrix() const { return mData.get<ProjectionMatrix>(); }
+
         void setEyePos(const osg::Vec3f& pos) { mData.get<EyePos>() = osg::Vec4f(pos, 0.f); }
 
         void setEyeVec(const osg::Vec3f& vec) { mData.get<EyeVec>() = osg::Vec4f(vec, 0.f); }
@@ -78,6 +82,8 @@ namespace Fx
         void setIsUnderwater(bool underwater) { mData.get<IsUnderwater>() = underwater; }
 
         void setIsInterior(bool interior) { mData.get<IsInterior>() = interior; }
+
+        void setIsHistoryReset(bool reset) { mData.get<IsHistoryReset>() = reset; }
 
         void setFov(float fov) { mData.get<Fov>() = fov; }
 
@@ -134,6 +140,11 @@ namespace Fx
         struct PrevViewMatrix : Std140::Mat4
         {
             static constexpr std::string_view sName = "prevViewMatrix";
+        };
+
+        struct PrevProjectionMatrix : Std140::Mat4
+        {
+            static constexpr std::string_view sName = "prevProjectionMatrix";
         };
 
         struct InvViewMatrix : Std140::Mat4
@@ -281,11 +292,16 @@ namespace Fx
             static constexpr std::string_view sName = "isInterior";
         };
 
+        struct IsHistoryReset : Std140::Bool
+        {
+            static constexpr std::string_view sName = "isHistoryReset";
+        };
+
         using UniformData = Std140::UBO<ProjectionMatrix, InvProjectionMatrix, ViewMatrix, PrevViewMatrix,
-            InvViewMatrix, EyePos, EyeVec, FogColor, AmbientColor, SkyColor, SunColor, SunPos, SunVec, Resolution,
-            RcpResolution, FogNear, FogFar, Near, Far, Fov, GameHour, SunVis, WaterHeight, IsWaterEnabled,
-            SimulationTime, DeltaSimulationTime, FrameNumber, WindSpeed, WeatherTransition, WeatherID, NextWeatherID,
-            IsUnderwater, IsInterior>;
+            PrevProjectionMatrix, InvViewMatrix, EyePos, EyeVec, FogColor, AmbientColor, SkyColor, SunColor, SunPos,
+            SunVec, Resolution, RcpResolution, FogNear, FogFar, Near, Far, Fov, GameHour, SunVis, WaterHeight,
+            IsWaterEnabled, SimulationTime, DeltaSimulationTime, FrameNumber, WindSpeed, WeatherTransition, WeatherID,
+            NextWeatherID, IsUnderwater, IsInterior, IsHistoryReset>;
 
         UniformData mData;
         bool mUseUBO;
