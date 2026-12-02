@@ -2,6 +2,7 @@
 #define OPENMW_MWRENDER_POSTPROCESSOR_H
 
 #include <array>
+#include <atomic>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -203,6 +204,14 @@ namespace MWRender
         int renderWidth() const;
         int renderHeight() const;
 
+        // True when the scene renders below the window size and is upscaled to it.
+        bool isScaled() const;
+
+        float getResolutionScale() const { return mRequestedResolutionScale; }
+
+        // Applied on the next update traversal, so it may be called from a Lua thread.
+        void setResolutionScale(float scale);
+
         void triggerShaderReload();
 
         bool mEnableLiveReload = false;
@@ -267,6 +276,8 @@ namespace MWRender
         int mWidth;
         int mHeight;
         int mSamples;
+        float mResolutionScale;
+        std::atomic<float> mRequestedResolutionScale;
 
         osg::ref_ptr<Fx::StateUpdater> mStateUpdater;
         osg::ref_ptr<PingPongCull> mPingPongCull;

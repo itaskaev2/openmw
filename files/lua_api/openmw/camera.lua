@@ -224,6 +224,16 @@
 -- @function [parent=#camera] setViewDistance
 -- @param #number distance View distance in game units
 
+--- Return the current resolution scale: the fraction of the window size, per axis, at which the 3D scene renders.
+-- @function [parent=#camera] getResolutionScale
+-- @return #number
+
+--- Set the resolution scale (clamped to [0.25, 1.0]). The HUD stays at the window size.
+--- Takes effect on the next frame. Does not change the `resolution scale` setting in settings.cfg.
+--- Has no effect in stereo (VR) mode.
+-- @function [parent=#camera] setResolutionScale
+-- @param #number scale
+
 --- Get the world to local transform for the camera.
 -- @function [parent=#camera] getViewTransform
 -- @return openmw.util#Transform

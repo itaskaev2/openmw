@@ -24,6 +24,20 @@ Video Settings
    but may reduce the frame rate.
 
 .. omw-setting::
+   :title: resolution scale
+   :type: float32
+   :range: 0.25 to 1.0
+   :default: 1.0
+
+   This setting determines the fraction of the window size, per axis, at which the 3D scene and the post-processing
+   chain are rendered. The result is upscaled to the window size with bilinear filtering.
+   The HUD and the menus are always drawn at the window size.
+   Lower values raise the frame rate when it is limited by the GPU, at the cost of a softer image.
+   At 1.0 the scene renders at the window size.
+
+   This setting has no effect in stereo (VR) mode.
+
+.. omw-setting::
    :title: window mode
    :type: int
    :range: 0, 1, 2

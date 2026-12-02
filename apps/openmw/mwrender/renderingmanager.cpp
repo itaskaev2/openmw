@@ -1285,6 +1285,10 @@ namespace MWRender
             setScreenRes(res.x(), res.y());
             Stereo::Manager::instance().setMasterProjectionMatrix(mPerViewUniformStateUpdater->getProjectionMatrix());
         }
+        else if (mPostProcessor && mPostProcessor->isScaled())
+        {
+            setScreenRes(mPostProcessor->renderWidth(), mPostProcessor->renderHeight());
+        }
         else
         {
             setScreenRes(width, height);
@@ -1305,6 +1309,16 @@ namespace MWRender
     void RenderingManager::setScreenRes(int width, int height)
     {
         mSharedUniformStateUpdater->setScreenRes(static_cast<float>(width), static_cast<float>(height));
+    }
+
+    float RenderingManager::getResolutionScale() const
+    {
+        return mPostProcessor->getResolutionScale();
+    }
+
+    void RenderingManager::setResolutionScale(float scale)
+    {
+        mPostProcessor->setResolutionScale(scale);
     }
 
     void RenderingManager::updateTextureFiltering()
@@ -1412,6 +1426,10 @@ namespace MWRender
             else if (it->first == "Video" && (it->second == "resolution x" || it->second == "resolution y"))
             {
                 updateProjection = true;
+            }
+            else if (it->first == "Video" && it->second == "resolution scale")
+            {
+                mPostProcessor->setResolutionScale(Settings::video().mResolutionScale);
             }
             else if (it->first == "Camera" && it->second == "viewing distance")
             {
