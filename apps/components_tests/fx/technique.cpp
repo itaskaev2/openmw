@@ -37,6 +37,16 @@ namespace
     }
 )");
 
+    constexpr VFS::Path::NormalizedView jitterPath("shaders/jitter.omwfx");
+
+    TestingOpenMW::VFSTestFile jitter(R"(
+    fragment main {}
+    technique {
+        passes = main;
+        jitter = true;
+    }
+)");
+
     constexpr VFS::Path::NormalizedView rendertargetPropertiesPath("shaders/rendertarget_properties.omwfx");
 
     TestingOpenMW::VFSTestFile rendertargetProperties{ R"(
@@ -164,6 +174,7 @@ namespace
             : mVFS(TestingOpenMW::createTestVFS({
                 { techniquePropertiesPath, &techniqueProperties },
                 { motionVectorsPath, &motionVectors },
+                { jitterPath, &jitter },
                 { rendertargetPropertiesPath, &rendertargetProperties },
                 { uniformPropertiesPath, &uniformProperties },
                 { missingSamplerSourcePath, &missingSamplerSource },
@@ -212,6 +223,7 @@ namespace
         EXPECT_EQ(mTechnique->getFlags(), Technique::Flag_Disable_SunGlare);
         EXPECT_EQ(mTechnique->getHDR(), true);
         EXPECT_EQ(mTechnique->getMotionVectors(), false);
+        EXPECT_EQ(mTechnique->getJitter(), false);
         EXPECT_EQ(mTechnique->getPasses().size(), 1);
         EXPECT_EQ(mTechnique->getPasses().front()->getName(), "main");
     }
@@ -231,6 +243,14 @@ namespace
 
         EXPECT_TRUE(mTechnique->isValid());
         EXPECT_EQ(mTechnique->getMotionVectors(), false);
+    }
+
+    TEST_F(TechniqueTest, jitter)
+    {
+        compile("jitter");
+
+        EXPECT_TRUE(mTechnique->isValid());
+        EXPECT_EQ(mTechnique->getJitter(), true);
     }
 
     TEST_F(TechniqueTest, rendertarget_properties)

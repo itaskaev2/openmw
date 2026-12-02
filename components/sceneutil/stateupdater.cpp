@@ -31,7 +31,11 @@ namespace SceneUtil
 
     void PerViewUniformStateUpdater::apply(osg::StateSet* stateset, osg::NodeVisitor* nv)
     {
-        stateset->getUniform("projectionMatrix")->set(mProjectionMatrix);
+        if (mJitter == osg::Vec2f())
+            stateset->getUniform("projectionMatrix")->set(mProjectionMatrix);
+        else
+            stateset->getUniform("projectionMatrix")
+                ->set(mProjectionMatrix * osg::Matrixf::translate(mJitter.x(), mJitter.y(), 0.f));
         if (mSkyRTT && nv->getVisitorType() == osg::NodeVisitor::CULL_VISITOR)
         {
             osg::Texture* skyTexture = mSkyRTT->getColorTexture(static_cast<osgUtil::CullVisitor*>(nv));
@@ -65,6 +69,11 @@ namespace SceneUtil
     const osg::Matrixf& PerViewUniformStateUpdater::getProjectionMatrix() const
     {
         return mProjectionMatrix;
+    }
+
+    void PerViewUniformStateUpdater::setJitter(const osg::Vec2f& offset)
+    {
+        mJitter = offset;
     }
 
     void PerViewUniformStateUpdater::enableSkyRTT(int skyTextureUnit, RTTNode* skyRTT)

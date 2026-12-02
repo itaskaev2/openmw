@@ -40,12 +40,17 @@ namespace SceneUtil
 
         const osg::Matrixf& getProjectionMatrix() const;
 
+        // A clip-space translation added to the projectionMatrix uniform only, for sub-pixel jitter.
+        // getProjectionMatrix() stays unjittered.
+        void setJitter(const osg::Vec2f& offset);
+
         void enableSkyRTT(int skyTextureUnit, RTTNode* skyRTT);
 
     private:
         osg::Matrixf getEyeProjectionMatrix(int view);
 
         osg::Matrixf mProjectionMatrix;
+        osg::Vec2f mJitter;
         int mSkyTextureUnit = -1;
         RTTNode* mSkyRTT = nullptr;
 

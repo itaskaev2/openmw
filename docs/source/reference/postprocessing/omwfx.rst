@@ -134,6 +134,11 @@ Builtin Uniforms
 |             |                              | person switch, a resize or a jump of more than   |
 |             |                              | 1000 units. Drop data kept from earlier frames.  |
 +-------------+------------------------------+--------------------------------------------------+
+| vec4        | ``omw.jitter``               | The projection jitter in render pixels, see      |
+|             |                              | `Projection Jitter`_. ``xy`` is this frame's     |
+|             |                              | offset, ``zw`` the previous frame's. Zero while  |
+|             |                              | nothing asks for jitter.                         |
++-------------+------------------------------+--------------------------------------------------+
 
 
 Builtin Macros
@@ -372,6 +377,9 @@ Exactly one ``technique`` block is required for every shader file. In this we de
 |                     |                    |                                                   |
 |                     |                    | If unsupported, `OMW_MOTION_VECTORS` will be set  |
 |                     |                    | to `0`                                            |
++---------------------+--------------------+---------------------------------------------------+
+| jitter              | boolean            | Jitter the scene's projection by a sub-pixel      |
+|                     |                    | offset every frame, see `Projection Jitter`_.     |
 +---------------------+--------------------+---------------------------------------------------+
 | flags               | `SHADER_FLAG`_     | ``,`` separated list of shader flags              |
 +---------------------+--------------------+---------------------------------------------------+
@@ -756,6 +764,47 @@ Motion vectors are not available with multiview or stereo rendering; ``OMW_MOTIO
     technique {
         passes = main;
         pass_motion_vectors = true;
+    }
+
+Projection Jitter
+#################
+
+A technique with ``jitter = true;`` makes the scene render with a different sub-pixel offset every frame, which
+temporal techniques (anti-aliasing, upscaling) accumulate over several frames. It works only while post-processing
+is enabled, and the engine can also ask for it on its own.
+
+The offsets follow the Halton sequence with base 2 for x and base 3 for y, minus ``0.5``, so each lies between
+``-0.5`` and ``0.5`` render pixels. The sequence repeats after ``N`` frames, with
+``N = max(8, round(8 * (window width / render width)^2))``: 8 at full resolution, 32 at a resolution scale of 0.5.
+The log shows the phase count and the offsets when jitter turns on.
+
+``omw.jitter.xy`` is the offset of this frame and ``omw.jitter.zw`` the one of the previous frame, in render pixels,
+in the orientation of ``omw_TexCoord`` (x right, y up). The scene's content moves by the offset: the pixel at
+``uv`` shows what an unjittered frame shows at ``uv - omw.jitter.xy * omw.rcpResolution``.
+
+Only the projection the scene's shaders use is jittered, with the water reflection and refraction that are drawn
+with it. Culling, ``omw.projectionMatrix``, ``omw.prevProjectionMatrix`` and the motion vectors are not, so the
+motion vectors do not contain the jitter. A technique that rebuilds positions from the depth buffer with
+``omw.projectionMatrix`` is off by up to half a pixel while jitter is on.
+
+Jitter is not available with multiview or stereo rendering.
+
+.. code-block:: none
+
+    fragment main {
+        omw_In vec2 omw_TexCoord;
+
+        void main()
+        {
+            // sample the scene where an unjittered frame has this pixel
+            vec2 uv = omw_TexCoord + omw.jitter.xy * omw.rcpResolution;
+            omw_FragColor = omw_GetLastShader(uv);
+        }
+    }
+
+    technique {
+        passes = main;
+        jitter = true;
     }
 
 Simple Example

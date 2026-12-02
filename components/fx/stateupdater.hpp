@@ -85,6 +85,8 @@ namespace Fx
 
         void setIsHistoryReset(bool reset) { mData.get<IsHistoryReset>() = reset; }
 
+        void setJitter(const osg::Vec4f& jitter) { mData.get<Jitter>() = jitter; }
+
         void setFov(float fov) { mData.get<Fov>() = fov; }
 
         void setGameHour(float hour) { mData.get<GameHour>() = hour; }
@@ -297,11 +299,16 @@ namespace Fx
             static constexpr std::string_view sName = "isHistoryReset";
         };
 
+        struct Jitter : Std140::Vec4
+        {
+            static constexpr std::string_view sName = "jitter";
+        };
+
         using UniformData = Std140::UBO<ProjectionMatrix, InvProjectionMatrix, ViewMatrix, PrevViewMatrix,
             PrevProjectionMatrix, InvViewMatrix, EyePos, EyeVec, FogColor, AmbientColor, SkyColor, SunColor, SunPos,
             SunVec, Resolution, RcpResolution, FogNear, FogFar, Near, Far, Fov, GameHour, SunVis, WaterHeight,
             IsWaterEnabled, SimulationTime, DeltaSimulationTime, FrameNumber, WindSpeed, WeatherTransition, WeatherID,
-            NextWeatherID, IsUnderwater, IsInterior, IsHistoryReset>;
+            NextWeatherID, IsUnderwater, IsInterior, IsHistoryReset, Jitter>;
 
         UniformData mData;
         bool mUseUBO;
