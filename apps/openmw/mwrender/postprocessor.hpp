@@ -13,6 +13,7 @@
 #include <osg/FrameBufferObject>
 #include <osg/Group>
 #include <osg/Texture2D>
+#include <osg/Vec2i>
 
 #include <osgViewer/Viewer>
 
@@ -234,6 +235,21 @@ namespace MWRender
             return getTexture(Tex_MotionVectors, frameId);
         }
 
+        // Sub-pixel projection jitter for internal users such as an upscaler: Halton(2,3) offsets in render pixels.
+        // Techniques ask for it with jitter = true. Applied on the next update traversal.
+        void setJitterRequested(bool requested);
+
+        bool getJitter() const { return mJitter; }
+
+        // The offset the frame with this frameId was drawn with, in render pixels, GL orientation (x right, y up):
+        // the scene's content moves by this amount. Zero when that frame was not jittered.
+        osg::Vec2f getJitterOffset(unsigned int frameId) const { return mJitterOffset[frameId]; }
+
+        unsigned int getJitterPhaseCount() const { return mJitterPhases; }
+
+        // Called by the scene cull once per frame, before the scene is culled
+        void updateJitter(unsigned int frameId);
+
         // A camera cut (teleport, cell change, view switch, resize) drops the motion history on the next frame.
         // The reason must be a string literal; the first one of a frame is kept.
         void notifyCameraCut(const char* reason)
@@ -273,6 +289,10 @@ namespace MWRender
         void updateLiveReload();
 
         void cull(unsigned frameId, osgUtil::CullVisitor* cv);
+
+        unsigned int computeJitterPhaseCount() const;
+
+        void logJitter();
 
         osg::ref_ptr<osg::Group> mRootNode;
         osg::ref_ptr<osg::Camera> mHUDCamera;
@@ -316,6 +336,17 @@ namespace MWRender
         std::atomic<const char*> mCameraCut = nullptr;
         std::array<osg::Matrixf, 2> mReprojection;
         std::array<bool, 2> mHistoryReset = { true, true };
+        bool mJitter = false;
+        bool mTechniqueJitter = false;
+        bool mJitterSupported = false;
+        bool mJitterApplied = false;
+        bool mJitterWarned = false;
+        std::atomic<bool> mJitterRequested = false;
+        unsigned int mJitterPhases = 8;
+        unsigned int mJitterFrame = 0;
+        osg::Vec2i mJitterLoggedSize;
+        osg::Vec2f mPrevJitter;
+        std::array<osg::Vec2f, 2> mJitterOffset;
 
         int mGLSLVersion;
         int mWidth;

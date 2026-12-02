@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <thread>
 
 #include <osg/Texture1D>
@@ -114,6 +115,20 @@ namespace
     }
 
     constexpr float DistortionRatio = 0.25;
+
+    // Radical inverse of index in the given base: the index-th element of the Halton sequence, in [0, 1)
+    float halton(unsigned int index, unsigned int base)
+    {
+        float result = 0.f;
+        float fraction = 1.f;
+        while (index > 0)
+        {
+            fraction /= static_cast<float>(base);
+            result += fraction * static_cast<float>(index % base);
+            index /= base;
+        }
+        return result;
+    }
 }
 
 namespace MWRender
@@ -221,6 +236,7 @@ namespace MWRender
             Log(Debug::Error) << "'glDisablei' unsupported, pass normals will not be available to shaders.";
 
         mMotionVectorsSupported = !Stereo::getStereo();
+        mJitterSupported = !Stereo::getStereo();
 
         if (Stereo::getStereo() && mResolutionScale != 1.f)
             Log(Debug::Warning) << "Resolution scale " << mResolutionScale << " is ignored in stereo mode";
@@ -275,6 +291,10 @@ namespace MWRender
 
         if (mMotionVectors)
             Log(Debug::Info) << "Motion vectors at " << renderWidth() << "x" << renderHeight();
+
+        mJitterPhases = computeJitterPhaseCount();
+        if (mJitter)
+            logJitter();
 
         notifyCameraCut("resize");
 
@@ -512,6 +532,79 @@ namespace MWRender
             mDirty = true;
             mDirtyFrameId = !frameId;
         }
+
+        const bool jitterWanted = mJitterRequested || (mUsePostProcessing && mTechniqueJitter);
+        if (jitterWanted && !mJitterSupported && !mJitterWarned)
+        {
+            mJitterWarned = true;
+            Log(Debug::Warning) << "Projection jitter is unsupported in stereo mode";
+        }
+
+        const bool jitter = mJitterSupported && jitterWanted;
+        if (jitter != mJitter)
+        {
+            mJitter = jitter;
+
+            if (mJitter)
+            {
+                mJitterFrame = 0;
+                mPrevJitter = osg::Vec2f();
+                mJitterPhases = computeJitterPhaseCount();
+                mJitterLoggedSize = osg::Vec2i();
+                logJitter();
+            }
+            else
+                Log(Debug::Info) << "Projection jitter off";
+        }
+    }
+
+    unsigned int PostProcessor::computeJitterPhaseCount() const
+    {
+        // 8 phases at full resolution, more when the scene renders below the window size
+        const double ratio = static_cast<double>(mWidth) / renderWidth();
+        return static_cast<unsigned int>(std::max(8.0, std::round(8.0 * ratio * ratio)));
+    }
+
+    void PostProcessor::logJitter()
+    {
+        // Once per enable and per render size
+        const osg::Vec2i size(renderWidth(), renderHeight());
+        if (size == mJitterLoggedSize)
+            return;
+        mJitterLoggedSize = size;
+
+        Log(Debug::Info) << "Projection jitter on: Halton(2,3), " << mJitterPhases << " phases at " << size.x() << "x"
+                         << size.y();
+
+        std::string offsets;
+        for (unsigned int i = 1; i <= mJitterPhases; ++i)
+            offsets += std::format(" ({:.4f}, {:.4f})", halton(i, 2) - 0.5f, halton(i, 3) - 0.5f);
+        Log(Debug::Info) << "Projection jitter offsets in render pixels:" << offsets;
+    }
+
+    void PostProcessor::updateJitter(unsigned int frameId)
+    {
+        if (!mJitter)
+        {
+            if (mJitterApplied)
+            {
+                mJitterApplied = false;
+                mRendering.setProjectionJitter(osg::Vec2f());
+                mStateUpdater->setJitter(osg::Vec4f());
+            }
+            mJitterOffset[frameId] = osg::Vec2f();
+            return;
+        }
+
+        const unsigned int index = mJitterFrame++ % mJitterPhases + 1;
+        const osg::Vec2f offset(halton(index, 2) - 0.5f, halton(index, 3) - 0.5f);
+
+        // A clip-space translation of 2 / size per render pixel moves the image by the offset
+        mRendering.setProjectionJitter(osg::Vec2f(2.f * offset.x() / renderWidth(), 2.f * offset.y() / renderHeight()));
+        mStateUpdater->setJitter(osg::Vec4f(offset.x(), offset.y(), mPrevJitter.x(), mPrevJitter.y()));
+        mJitterApplied = true;
+        mJitterOffset[frameId] = offset;
+        mPrevJitter = offset;
     }
 
     void PostProcessor::createObjectsForFrame(size_t frameId)
@@ -688,6 +781,7 @@ namespace MWRender
         mNormals = false;
         mPassLights = false;
         mTechniqueMotionVectors = false;
+        mTechniqueJitter = false;
 
         std::vector<Fx::Types::RenderTarget> attachmentsToDirty;
 
@@ -718,6 +812,9 @@ namespace MWRender
 
             if (technique->getMotionVectors())
                 mTechniqueMotionVectors = true;
+
+            if (technique->getJitter())
+                mTechniqueJitter = true;
 
             if (node.mFlags & Fx::Technique::Flag_Disable_SunGlare)
                 sunglare = false;
@@ -1025,6 +1122,11 @@ namespace MWRender
             Log(Debug::Warning) << "Motion vectors are unsupported in stereo mode";
 
         mMotionVectorsRequested = requested;
+    }
+
+    void PostProcessor::setJitterRequested(bool requested)
+    {
+        mJitterRequested = requested;
     }
 
     void PostProcessor::setCameraHistory(unsigned int frameId, const osg::Matrixf& reprojection, bool historyReset)

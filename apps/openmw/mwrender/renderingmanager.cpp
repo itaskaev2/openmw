@@ -1314,6 +1314,11 @@ namespace MWRender
         }
     }
 
+    void RenderingManager::setProjectionJitter(const osg::Vec2f& offset)
+    {
+        mPerViewUniformStateUpdater->setJitter(offset);
+    }
+
     void RenderingManager::setScreenRes(int width, int height)
     {
         mSharedUniformStateUpdater->setScreenRes(static_cast<float>(width), static_cast<float>(height));

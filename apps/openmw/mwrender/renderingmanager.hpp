@@ -304,6 +304,9 @@ namespace MWRender
         }
         osg::Vec2f getProjectionOffset() const { return mProjectionOffset; }
 
+        /// Sub-pixel jitter as a clip-space translation, added to the scene's projectionMatrix uniform only.
+        void setProjectionJitter(const osg::Vec2f& offset);
+
     private:
         void updateTextureFiltering();
         void updateAmbient();

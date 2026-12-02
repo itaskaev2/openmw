@@ -74,6 +74,7 @@ namespace Fx
         mNormals = false;
         mLights = false;
         mMotionVectors = false;
+        mJitter = false;
         mEnabled = true;
         mPassMap.clear();
         mPasses.clear();
@@ -260,6 +261,8 @@ namespace Fx
                     Log(Debug::Warning) << "Technique " << mName
                                         << ": motion vectors are not available, OMW_MOTION_VECTORS is 0";
             }
+            else if (key == "jitter")
+                mJitter = parseBool();
             else if (key == "glsl_profile")
             {
                 expect<Lexer::String>();

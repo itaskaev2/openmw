@@ -34,8 +34,8 @@ namespace MWRender
         constexpr double maxEyeDistance = 1000.0;
 
         const osg::Matrixd view = cv->getCurrentCamera()->getViewMatrix();
-        // The one projection the scene is drawn with; a jittered projection has to be replaced here by the
-        // unjittered one.
+        // The unjittered projection: the projection jitter only goes into the scene's projectionMatrix uniform, so
+        // the reprojection and omw.prevProjectionMatrix stay free of it.
         const osg::Matrixd projection(mPostProcessor->getStateUpdater()->getProjectionMatrix());
 
         const char* cut = mPostProcessor->consumeCameraCut();
@@ -94,6 +94,7 @@ namespace MWRender
         {
             mHistoryFrame = frame;
             updateCameraHistory(cv, frameId);
+            mPostProcessor->updateJitter(frameId);
         }
 
         mPostProcessor->getStateUpdater()->setViewMatrix(cv->getCurrentCamera()->getViewMatrix());

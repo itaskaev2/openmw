@@ -154,6 +154,8 @@ namespace Fx
 
         bool getMotionVectors() const { return mMotionVectors && mSupportsMotionVectors; }
 
+        bool getJitter() const { return mJitter; }
+
         const PassList& getPasses() { return mPasses; }
 
         const TexList& getTextures() const { return mTextures; }
@@ -293,6 +295,7 @@ namespace Fx
         bool mNormals;
         bool mLights;
         bool mMotionVectors;
+        bool mJitter;
         int mWidth;
         int mHeight;
 
